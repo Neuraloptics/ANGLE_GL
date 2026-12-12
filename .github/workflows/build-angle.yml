@@ -1,0 +1,78 @@
+name: Build ANGLE GL (Android arm64)
+
+on:
+  workflow_dispatch:
+    inputs:
+      angle_ref:
+        description: 'Ref de ANGLE a compilar (branch o commit)'
+        default: 'refs/heads/main'
+        required: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      DEPOT_TOOLS_WIN_TOOLCHAIN: '0'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Liberar espacio en disco
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc \
+                      /opt/hostedtoolcache/CodeQL /usr/local/.ghcup || true
+          sudo docker image prune -af || true
+          df -h /
+
+      - name: Instalar herramientas
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git python3 curl ninja-build
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/build-tools" || true
+          ls "$ANDROID_HOME/platforms" || true
+
+      - name: Clonar depot_tools
+        run: |
+          git clone --depth=1 https://chromium.googlesource.com/chromium/tools/depot_tools.git \
+            "$GITHUB_WORKSPACE/depot_tools"
+          echo "$GITHUB_WORKSPACE/depot_tools" >> $GITHUB_PATH
+
+      - name: Descargar ANGLE y dependencias (gclient sync)
+        run: |
+          mkdir angle && cd angle
+          gclient config --spec "solutions = [ { 'name': '.', 'url': 'https://chromium.googlesource.com/angle/angle.git', 'deps_file': 'DEPS', 'managed': True, 'revision': '${{ github.event.inputs.angle_ref || 'refs/heads/main' }}' } ]; target_os = ['android']"
+          gclient sync --no-history -j8
+
+      - name: Generar build (GL backend, sin Vulkan)
+        run: |
+          cd angle
+          gn gen out/Android --args='target_os = "android" target_cpu = "arm64" is_debug = false is_component_build = false symbol_level = 0 arm_control_flow_integrity = "none" android64_ndk_api_level = 26 android32_ndk_api_level = 26 angle_enable_vulkan = false angle_enable_gl = true angle_enable_null = false angle_enable_swiftshader = false angle_libs_suffix = "_angle" treat_warnings_as_errors = false'
+          gn args out/Android --list | grep -E "angle_enable|target_cpu" | head
+
+      - name: Compilar librerias ANGLE
+        run: |
+          cd angle
+          ninja -C out/Android libEGL libGLESv2 libGLESv1_CM
+
+      - name: Verificar backend GL
+        run: |
+          ls -la angle/out/Android/*.so
+          if grep -aq "libEGL.so" angle/out/Android/libGLESv2_angle.so; then
+            echo "OK: backend GL presente (carga libEGL nativo)"
+          else
+            echo "ADVERTENCIA: no se encontro string libEGL.so (verificar backend)"
+          fi
+
+      - name: Empaquetar APK y modulo Magisk
+        run: |
+          python3 pack.py
+
+      - name: Subir artefactos
+        uses: actions/upload-artifact@v4
+        with:
+          name: angle-gl-android
+          path: |
+            dist/ANGLE-GL.apk
+            dist/ANGLE-GL-magisk-module.zip
