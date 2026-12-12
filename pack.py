@@ -2,6 +2,7 @@
 """Empaqueta las librerias ANGLE-GL en un APK firmado y un modulo Magisk."""
 import glob
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -14,36 +15,53 @@ DIST = "dist"
 MODULE_DIR = "module_build"
 
 
+def version_key(path):
+    m = re.findall(r"\d+", os.path.basename(path))
+    return [int(x) for x in m] or [0]
+
+
 def newest(pattern):
-    hits = sorted(glob.glob(pattern))
+    hits = sorted(glob.glob(pattern), key=version_key)
     if not hits:
-        sys.exit(f"ERROR: no se encontro {pattern}")
+        sys.exit(f"ERROR: no se encontro {pattern} (ANDROID_HOME={ANDROID_HOME})")
     return hits[-1]
 
 
 def run(cmd, **kw):
     print("+", " ".join(cmd))
-    subprocess.run(cmd, check=True, **kw)
+    p = subprocess.run(cmd, capture_output=True, text=True, **kw)
+    if p.stdout:
+        print(p.stdout[-3000:])
+    if p.returncode != 0:
+        print(p.stderr[-5000:])
+        sys.exit(f"ERROR: fallo {cmd[0]} (exit {p.returncode})")
+    return p
 
 
 def main():
+    print("ANDROID_HOME =", ANDROID_HOME)
+    print("build-tools:", os.listdir(os.path.join(ANDROID_HOME, "build-tools")) or "VACIO")
+    print("platforms:", os.listdir(os.path.join(ANDROID_HOME, "platforms")) or "VACIO")
     os.makedirs(DIST, exist_ok=True)
 
     build_tools = newest(os.path.join(ANDROID_HOME, "build-tools", "*"))
-    aapt = os.path.join(build_tools, "aapt")
+    aapt2 = os.path.join(build_tools, "aapt2")
     zipalign = os.path.join(build_tools, "zipalign")
     apksigner = os.path.join(build_tools, "apksigner")
     android_jar = newest(os.path.join(ANDROID_HOME, "platforms", "*", "android.jar"))
+    print("usando build-tools:", build_tools)
+    print("usando android.jar:", android_jar)
 
-    # Verificar que las .so existan y tengan el backend GL
+    # Verificar que las .so existan y reportar backend
+    os.makedirs("build/lib/arm64-v8a", exist_ok=True)
     for lib in LIBS:
         p = os.path.join(SRC, lib)
         if not os.path.exists(p):
+            print("contenido de", SRC, ":", os.listdir(SRC) if os.path.isdir(SRC) else "NO EXISTE")
             sys.exit(f"ERROR: falta {p}")
+        shutil.copy(p, f"build/lib/arm64-v8a/{lib}")
         data = open(p, "rb").read()
-        gl_ok = b"libEGL.so" in data
-        vk = b"libvulkan.so" in data
-        print(f"{lib}: {len(data)} bytes | backend GL: {gl_ok} | refs vulkan: {vk}")
+        print(f"{lib}: {len(data)} bytes | carga libEGL nativo: {b'libEGL.so' in data} | refs vulkan: {b'libvulkan.so' in data}")
 
     # Keystore efimero para firmar
     subprocess.run(
@@ -51,20 +69,17 @@ def main():
          "-storepass", "android", "-keypass", "android", "-alias", "anglegl",
          "-dname", "CN=ANGLE GL", "-keyalg", "RSA", "-keysize", "2048",
          "-validity", "10000"],
-        check=True,
+        check=True, capture_output=True,
     )
 
-    # 1) APK base solo con el manifest
-    run([aapt, "package", "-f", "-M", "AndroidManifest.xml",
-         "-I", android_jar, "-F", "build/angle-unsigned.apk"])
+    # 1) APK base solo con el manifest (aapt2 link)
+    run([aapt2, "link", "-I", android_jar, "--manifest", "AndroidManifest.xml",
+         "-o", "build/angle-unsigned.apk"])
 
-    # 2) Agregar las .so
-    os.makedirs("build/lib/arm64-v8a", exist_ok=True)
-    for lib in LIBS:
-        shutil.copy(os.path.join(SRC, lib), f"build/lib/arm64-v8a/{lib}")
-    for lib in LIBS:
-        run([aapt, "add", "angle-unsigned.apk", f"lib/arm64-v8a/{lib}"],
-            cwd="build")
+    # 2) Agregar las .so con python (zipfile)
+    with zipfile.ZipFile("build/angle-unsigned.apk", "a", zipfile.ZIP_DEFLATED) as z:
+        for lib in LIBS:
+            z.write(f"build/lib/arm64-v8a/{lib}", f"lib/arm64-v8a/{lib}")
 
     # 3) Alinear y firmar
     run([zipalign, "-f", "4", "build/angle-unsigned.apk", "build/angle-aligned.apk"])
@@ -96,7 +111,12 @@ def main():
                 full = os.path.join(root, fn)
                 arc = os.path.relpath(full, MODULE_DIR)
                 z.write(full, arc)
+
     print("OK:", f"{DIST}/ANGLE-GL.apk", "y", module_zip)
+    for root, _, files in os.walk(DIST):
+        for fn in files:
+            full = os.path.join(root, fn)
+            print("  artifact:", full, os.path.getsize(full), "bytes")
 
 
 if __name__ == "__main__":
