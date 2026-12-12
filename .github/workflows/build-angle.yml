@@ -36,7 +36,8 @@ jobs:
           SDK="$GITHUB_WORKSPACE/android-sdk"
           mkdir -p "$SDK/build-tools" "$SDK/platforms" /tmp/sdkdl
           curl -sL -o /tmp/sdkdl/bt.zip https://dl.google.com/android/repository/build-tools_r34-linux.zip
-          curl -sL -o /tmp/sdkdl/plat.zip https://dl.google.com/android/repository/platform-34_r02.zip
+          curl -sL -o /tmp/sdkdl/plat.zip https://dl.google.com/android/repository/platform-34-ext7_r03.zip
+          ls -la /tmp/sdkdl/
           unzip -q /tmp/sdkdl/bt.zip -d /tmp/sdkdl/bt
           unzip -q /tmp/sdkdl/plat.zip -d /tmp/sdkdl/plat
           mkdir -p "$SDK/build-tools/34.0.0"
