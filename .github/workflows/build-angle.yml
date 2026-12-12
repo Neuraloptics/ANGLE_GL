@@ -63,7 +63,7 @@ jobs:
       - name: Generar build (GL backend, sin Vulkan)
         run: |
           cd angle
-          gn gen out/Android --args='target_os = "android" target_cpu = "arm64" is_debug = false is_component_build = false symbol_level = 0 arm_control_flow_integrity = "none" android64_ndk_api_level = 26 android32_ndk_api_level = 26 angle_enable_vulkan = false angle_enable_gl = true angle_enable_null = false angle_enable_swiftshader = false angle_libs_suffix = "_angle" treat_warnings_as_errors = false'
+          gn gen out/Android --args='target_os = "android" target_cpu = "arm64" is_debug = false is_component_build = false symbol_level = 0 arm_control_flow_integrity = "none" android64_ndk_api_level = 26 android32_ndk_api_level = 26 angle_enable_vulkan = false angle_enable_gl = true angle_enable_null = false angle_enable_swiftshader = false angle_libs_suffix = "_angle" treat_warnings_as_errors = false angle_enable_hlsl = false angle_build_all = false angle_has_histograms = false angle_has_rapidjson = false libcxx_abi_unstable = false dcheck_always_on = false'
           gn args out/Android --list | grep -E "angle_enable|target_cpu" | head
 
       - name: Compilar librerias ANGLE
