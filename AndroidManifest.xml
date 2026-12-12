@@ -1,13 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="com.rodri.angle.gl"
-    android:versionCode="1"
-    android:versionName="1.0-gl">
+    package="com.android.angle"
+    android:versionCode="101"
+    android:versionName="101">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34"/>
 
     <application
-        android:label="ANGLE GL"
-        android:hasCode="false"/>
+        android:label="ANGLE GL System"
+        android:hasCode="false">
+
+        <activity
+            android:name="angle.SystemAngleStub"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.app.action.ANGLE_FOR_ANDROID"/>
+            </intent-filter>
+        </activity>
+
+    </application>
 
 </manifest>
