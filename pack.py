@@ -63,7 +63,7 @@ def main():
     for lib in LIBS:
         shutil.copy(os.path.join(SRC, lib), f"build/lib/arm64-v8a/{lib}")
     for lib in LIBS:
-        run([aapt, "add", "build/angle-unsigned.apk", f"lib/arm64-v8a/{lib}"],
+        run([aapt, "add", "angle-unsigned.apk", f"lib/arm64-v8a/{lib}"],
             cwd="build")
 
     # 3) Alinear y firmar
